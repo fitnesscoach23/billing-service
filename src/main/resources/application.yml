@@ -1,0 +1,26 @@
+server:
+  port: 8086
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/coach_billing
+    username: postgres
+    password: admin
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: true
+
+  flyway:
+    enabled: true
+
+jwt:
+  secret: "YOhVIILWnA9ZCbUShsWIzqlVpDhpKEaYGAAjnplCmU4=" #same across all services
+
+razorpay:
+  key-id: rzp_test_S9DTFmlf4yOpnF
+  key-secret: J33F0AIkTNV7UBL6F222ot7L
+
+webhook:
+  secret: my-test-webhook-secret
