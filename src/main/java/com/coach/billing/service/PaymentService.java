@@ -4,6 +4,7 @@ import com.coach.billing.dto.CreatePaymentRequest;
 import com.coach.billing.dto.StartPaymentResponse;
 import com.coach.billing.entity.Payment;
 import com.coach.billing.entity.PaymentStatus;
+import com.coach.billing.exception.PaymentNotFoundException;
 import com.coach.billing.repository.PaymentRepository;
 import com.razorpay.Order;
 import com.razorpay.RazorpayClient;
@@ -45,7 +46,7 @@ public class PaymentService {
     }
 
     public List<Payment> list(String coachEmail, UUID memberId) {
-        return repo.findByMemberIdOrderByPaymentDateDesc(memberId)
+        return repo.findByMemberIdAndDeletedAtIsNullOrderByPaymentDateDesc(memberId)
                 .stream()
                 .filter(p -> p.getCoachEmail().equals(coachEmail))
                 .toList();
@@ -66,33 +67,42 @@ public class PaymentService {
         return p.getId();
     }
 
-    public void confirmPayment(UUID paymentId) {
-        Payment p = repo.findById(paymentId)
-                .orElseThrow(() -> new RuntimeException("Payment not found"));
+    public void confirmPayment(UUID paymentId, LocalDate paymentDate) {
+        Payment p = findActivePayment(paymentId);
+        LocalDate effectivePaymentDate = paymentDate != null ? paymentDate : LocalDate.now();
 
         p.setStatus(PaymentStatus.SUCCESS);
-        p.setPaymentDate(LocalDate.now());
+        p.setPaymentDate(effectivePaymentDate);
         repo.save(p);
 
         // Activate subscription for 1 month
         subscriptionService.activateOrExtendSubscription(
                 p.getCoachEmail(),
                 p.getMemberId(),
-                LocalDate.now(),
-                LocalDate.now().plusMonths(1)
+                effectivePaymentDate,
+                effectivePaymentDate.plusMonths(1)
         );
     }
 
     public void failPayment(UUID paymentId) {
-        Payment p = repo.findById(paymentId)
-                .orElseThrow(() -> new RuntimeException("Payment not found"));
+        Payment p = findActivePayment(paymentId);
 
         p.setStatus(PaymentStatus.FAILED);
         repo.save(p);
     }
 
     public List<Payment> history(UUID memberId) {
-        return repo.findByMemberIdOrderByCreatedAtDesc(memberId);
+        return repo.findByMemberIdAndDeletedAtIsNullOrderByCreatedAtDesc(memberId);
+    }
+
+    public void deletePayment(String coachEmail, UUID paymentId) {
+        Payment payment = repo.findByIdAndCoachEmailAndDeletedAtIsNull(paymentId, coachEmail)
+                .orElseThrow(() -> new PaymentNotFoundException(paymentId));
+
+        // Soft delete keeps the audit trail intact and avoids trying to reverse
+        // subscription extensions when the current model has no payment-to-subscription link.
+        payment.setDeletedAt(Instant.now());
+        repo.save(payment);
     }
 
     public StartPaymentResponse startOnlinePayment(
@@ -175,8 +185,8 @@ public class PaymentService {
             String gatewayOrderId,
             String gatewayPaymentId
     ) {
-        Payment payment = repo.findByGatewayOrderId(gatewayOrderId)
-                .orElseThrow(() -> new RuntimeException(
+        Payment payment = repo.findByGatewayOrderIdAndDeletedAtIsNull(gatewayOrderId)
+                .orElseThrow(() -> new IllegalStateException(
                         "Payment not found for order " + gatewayOrderId
                 ));
 
@@ -201,11 +211,15 @@ public class PaymentService {
     }
 
     private void handlePaymentFailed(String gatewayOrderId) {
-        repo.findByGatewayOrderId(gatewayOrderId).ifPresent(payment -> {
+        repo.findByGatewayOrderIdAndDeletedAtIsNull(gatewayOrderId).ifPresent(payment -> {
             payment.setStatus(PaymentStatus.FAILED);
             repo.save(payment);
         });
     }
 
+    private Payment findActivePayment(UUID paymentId) {
+        return repo.findByIdAndDeletedAtIsNull(paymentId)
+                .orElseThrow(() -> new PaymentNotFoundException(paymentId));
+    }
 
 }

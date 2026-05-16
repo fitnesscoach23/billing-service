@@ -34,9 +34,8 @@ public class SubscriptionService {
     }
 
     public List<SubscriptionResponse> list(String coachEmail, UUID memberId) {
-        return repo.findByMemberIdOrderByStartDateDesc(memberId)
+        return repo.findByMemberIdAndCoachEmailOrderByEndDateDesc(memberId, coachEmail)
                 .stream()
-                .filter(s -> s.getCoachEmail().equals(coachEmail))
                 .map(s -> new SubscriptionResponse(
                         s.getId(),
                         s.getMemberId(),
@@ -55,23 +54,18 @@ public class SubscriptionService {
                                                      LocalDate startDate,
                                                      LocalDate endDate) {
 
-        // Fetch subscriptions sorted by end date desc
         List<Subscription> list = repo.findByMemberIdAndCoachEmailOrderByEndDateDesc(memberId, coachEmail);
-
         Subscription latest = list.isEmpty() ? null : list.get(0);
 
-        // If latest subscription exists and is still active (endDate >= today)
-        if (latest != null
-                && latest.getStatus() == SubscriptionStatus.ACTIVE
-                && !latest.getEndDate().isBefore(LocalDate.now())) {
-
-            // Extend only end date (add 1 month)
-            latest.setEndDate(latest.getEndDate().plusMonths(1));
+        if (latest != null) {
+            latest.setStatus(SubscriptionStatus.ACTIVE);
+            // Keep the original subscription start date intact and calculate
+            // the next renewal directly from the confirmed payment date.
+            latest.setEndDate(endDate);
             repo.save(latest);
             return latest;
         }
 
-        // Otherwise create a new subscription starting now
         Subscription sub = Subscription.builder()
                 .memberId(memberId)
                 .coachEmail(coachEmail)

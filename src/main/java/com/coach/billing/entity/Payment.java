@@ -52,6 +52,9 @@ public class Payment {
     @Column(nullable = false)
     private Instant createdAt;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private PaymentStatus status; // PENDING, SUCCESS, FAILED

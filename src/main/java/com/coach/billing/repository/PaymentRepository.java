@@ -8,7 +8,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
-    List<Payment> findByMemberIdOrderByPaymentDateDesc(UUID memberId);
-    List<Payment> findByMemberIdOrderByCreatedAtDesc(UUID memberId);
-    Optional<Payment> findByGatewayOrderId(String gatewayOrderId);
+    List<Payment> findByMemberIdAndDeletedAtIsNullOrderByPaymentDateDesc(UUID memberId);
+    List<Payment> findByMemberIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID memberId);
+    Optional<Payment> findByIdAndDeletedAtIsNull(UUID id);
+    Optional<Payment> findByIdAndCoachEmailAndDeletedAtIsNull(UUID id, String coachEmail);
+    Optional<Payment> findByGatewayOrderIdAndDeletedAtIsNull(String gatewayOrderId);
 }
